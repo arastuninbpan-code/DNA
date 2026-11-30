@@ -16,7 +16,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" sizes="192x192" href="wallet-symbol-192.png">
 <link rel="apple-touch-icon" href="wallet-symbol.png">
-<link rel="manifest" href="manifest.webmanifest?v=1.6.8">
+<link rel="manifest" href="manifest.webmanifest?v=1.6.9">
 <title>На кармане</title>
 <style>
 :root{color-scheme:dark;--bg:#111719;--panel:#1a2324;--border:#334244;--text:#f4f8f6;--muted:#a7b8b7;--mint:#8cf0b7;--red:#ff8d87;--track:#354244}
@@ -110,7 +110,7 @@ main>details>summary:focus-visible{outline:none;text-decoration:underline;text-d
     <ul id="history" class="list"></ul>
   </section>
   <a class="telegram-link" id="hosted-wallet" href="https://arastuninbpan-code.github.io/DNA/wallet/" hidden>Открыть версию с синхронизацией ↗</a>
-  <footer class="version">Версия 1.6.8</footer>
+  <footer class="version">Версия 1.6.9</footer>
 </main>
 <dialog id="plan-window" aria-labelledby="plan-window-title">
   <div class="dialog-head">
@@ -651,7 +651,7 @@ function openEditor(item) {
   if (editor.open) return;
   editingId = item.id;
   creatingSign = 0;
-  const planned=!isActual(item,dateFormat.format(new Date()));
+  const planned=!item.added;
   get('edit-date-label').hidden=!planned;
   get('edit-date').disabled=!planned;
   get('edit-date').value=item.date;
@@ -711,6 +711,9 @@ get('edit-form').onsubmit = event=>{
     return;
   }
   const changed={date,sum:amount*sign,label};
+  // Editing an event from the schedule revises the current plan too.
+  // Unscheduled actual entries must never become planned spending.
+  if (item && !item.added) changed.plannedSum=changed.sum;
   const record={id:operationId(now.toISOString()),...changed,...(date<=today?{added:true}:{}),
     ...(date===today?{postedAt:now.toISOString()}:{})};
   const entries=item?wallet.entries.map(entry=>entry.id===editingId?{...entry,...changed}:entry):[...wallet.entries,record];
@@ -784,7 +787,7 @@ function balanceTimeline(data,today) {
   let starts=isDate(data.openingDate)?data.openingDate:today;
   for (const entry of data.entries) {
     if (!entry.added) {
-      scheduled.set(entry.date,(scheduled.get(entry.date)||0)+(entry.plannedSum??entry.sum));
+      scheduled.set(entry.date,(scheduled.get(entry.date)||0)+(entry.done?(entry.plannedSum??entry.sum):entry.sum));
       if (entry.date<first) first=entry.date;
       if (entry.date>last) last=entry.date;
     }
@@ -955,3 +958,4 @@ if(session)void sync();
 </script>
 </body>
 </html>
+
