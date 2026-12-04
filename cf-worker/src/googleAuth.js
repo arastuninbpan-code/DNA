@@ -5,19 +5,29 @@ import { signJwt } from './jwt.js';
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const FIRESTORE_SCOPE = 'https://www.googleapis.com/auth/datastore';
+const SHEETS_READ_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
 
 // Кэш в памяти изолята — Worker может обработать несколько запросов на одном изоляте подряд,
 // не имеет смысла ходить за новым токеном на каждый вызов (токен живёт час).
-let cachedToken = null;
-let cachedExpiresAt = 0;
+const tokenCache = new Map();
 
-export async function getFirestoreAccessToken(clientEmail, privateKeyPem) {
+export function getFirestoreAccessToken(clientEmail, privateKeyPem) {
+  return getScopedAccessToken(clientEmail, privateKeyPem, FIRESTORE_SCOPE);
+}
+
+export function getSheetsReadOnlyAccessToken(clientEmail, privateKeyPem) {
+  return getScopedAccessToken(clientEmail, privateKeyPem, SHEETS_READ_SCOPE);
+}
+
+async function getScopedAccessToken(clientEmail, privateKeyPem, scope) {
   const now = Math.floor(Date.now() / 1000);
-  if (cachedToken && now < cachedExpiresAt - 60) return cachedToken;
+  const cacheKey = scope + ':' + clientEmail;
+  const cached = tokenCache.get(cacheKey);
+  if (cached && now < cached.expiresAt - 60) return cached.token;
 
   const claims = {
     iss: clientEmail,
-    scope: FIRESTORE_SCOPE,
+    scope,
     aud: TOKEN_URL,
     iat: now,
     exp: now + 3600,
@@ -33,12 +43,14 @@ export async function getFirestoreAccessToken(clientEmail, privateKeyPem) {
     }),
   });
   if (!res.ok) {
-    throw new Error(`Google OAuth2 token exchange failed: ${res.status} ${await res.text()}`);
+    throw new Error(`Google OAuth2 token exchange failed: ${res.status}`);
   }
   const json = await res.json();
-  cachedToken = json.access_token;
-  cachedExpiresAt = now + json.expires_in;
-  return cachedToken;
+  if (!json.access_token || !Number.isFinite(json.expires_in)) {
+    throw new Error('Invalid Google OAuth2 token response');
+  }
+  tokenCache.set(cacheKey, { token: json.access_token, expiresAt: now + json.expires_in });
+  return json.access_token;
 }
 
 // Firebase custom token — тот же принцип, что "Authenticate Using JWT Without the Admin SDK"

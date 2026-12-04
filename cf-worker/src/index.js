@@ -15,6 +15,7 @@ import {
   addFinanceTransaction, parseAmountAndNote,
 } from './reminders.js';
 import { runDailyDigests } from './digest.js';
+import { runGnsPaymentReminders } from './gnsPaymentReminders.js';
 import { renderScreen, runAction, renderHome, renderToMainMenu, renderAiPlanScreen } from './bot.js';
 import { createYandexProvider } from './ai/provider.js';
 import { planTurn, confirmActions } from './ai/router.js';
@@ -1004,6 +1005,7 @@ export default {
     ctx.waitUntil(Promise.all([
       handlePlannerReminders(env, firestore),
       runDailyDigests(env, firestore),
+      runGnsPaymentReminders(env, firestore),
     ]));
   },
 };
